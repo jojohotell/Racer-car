@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Tracer Race Mobil</title>
+    <style>
+        body { 
+            margin: 0; 
+            padding: 0; 
+            overflow: hidden; 
+            background: #a8e6ff; /* Ljusblå himmelsfärg som täcker allt */
+            font-family: sans-serif; 
+            user-select: none; 
+            touch-action: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        
+        /* Fast och säker spelplan i mitten av skärmen */
+        #spelPlan { 
+            display: block; 
+            background: #34a853; /* Grönt gräs i grunden */
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        
+        #hud {
+            position: absolute;
+            top: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: #fff;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            display: flex;
+            gap: 15px;
+            font-size: 14px;
+            z-index: 10;
+        }
+
+        #kontroller {
+            position: absolute;
+            bottom: 30px;
+            display: flex;
+            gap: 50px;
+            z-index: 10;
+        }
+
+        .knapp {
+            background: #ff3b30;
+            color: white;
+            border: 3px solid white;
+            border-radius: 50%;
+            width: 75px;
+            height: 75px;
+            font-size: 28px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+        }
+        .knapp:active { background: #a61710; }
+    </style>
+</head>
+<body>
+
+    <div id="hud">
+        <div>Meter: <span id="distansText">0</span>m</div>
+        <div>Omkörda: <span id="poangText">0</span></div>
+    </div>
+
+    <div id="kontroller">
+        <button class="knapp" id="vanster">◀</button>
+        <button class="knapp" id="hoger">▶</button>
+    </div>
+
+    <canvas id="spelPlan"></canvas>
+
+<script>
+    const canvas = document.getElementById("spelPlan");
+    const ctx = canvas.getContext("2d");
+
+    // Sätter fasta, säkra mått som garanterat ryms på alla mobilskärmar
+    canvas.width = 360;
+    canvas.height = 540;
+
+    let distans = 0;
+    let poang = 0;
+    let hastighet = 5;
+    let vagsvaeng = 0;
+    let svangTimer = 0;
+    let nastaSvang = 0;
+
+    // Spelarens röda bil
+    const spelare = {
+        x: 180,
+        y: 440,
+        bredd: 55,
+        hojd: 35
+    };
+
+    // Motståndarbilar (En blå och en grön)
+    const bilar = [
+        { x: 160, y: 220, fart: 2, farg: "#007aff", progress: 0, passerad: false },
+        { x: 200, y: 220, fart: 3, farg: "#4cd964", progress: 0, passerad: false }
+    ];
+
+    let knappar = { vanster: false, hoger: false };
+
+    function laskaKnapp(id) {
+        const el = document.getElementById(id);
+        el.addEventListener("touchstart", (e) => { e.preventDefault(); knappar[id] = true; });
+        el.addEventListener("touchend", (e) => { e.preventDefault(); knappar[id] = false; });
+    }
+    laskaKnapp("vanster"); laskaKnapp("hoger");
+
+    function startaRace() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        distans += 1;
+        document.getElementById("distansText").innerText = distans;
+
+        // --- 1. UTOMHUSMILJÖ ---
+        // Blå Himmel
+        ctx.fillStyle = "#87ceeb";
+        ctx.fillRect(0, 0, canvas.width, 220);
+
+        // Gul Sol
+        ctx.fillStyle = "#ffcc00";
+        ctx.beginPath(); ctx.arc(280, 60, 25, 0, Math.PI * 2); ctx.fill();
+
+        // Gröna Berg
+        ctx.fillStyle = "#4a7c59";
+        ctx.beginPath();
+        ctx.moveTo(0, 220);
+        ctx.lineTo(90 + (vagsvaeng * 10), 170);
+        ctx.lineTo(180 + (vagsvaeng * 10), 220);
+        ctx.lineTo(270 + (vagsvaeng * 10), 160);
+        ctx.lineTo(360, 220);
+        ctx.fill();
+
+        // Grönt Gräs (Marken nedanför horisonten)
+        ctx.fillStyle = "#34a853";
+        ctx.fillRect(0, 220, canvas.width, 320);
+
+        // --- 2. HÄNTECKNING AV VÄGEN (3D-PERSPEKTIV) ---
+        svangTimer++;
+        if (svangTimer > 120) {
+            nastaSvang = (Math.random() - 0.5) * 3; // Slumpa ny kurva
+            svangTimer = 0;
+        }
+        vagsvaeng += (nastaSvang - vagsvaeng) * 0.03; // Mjuk sväng
+
+        // Rita vägsegment från horisonten (y=220) till botten (y=540)
+        for (let y = 220; y < 540; y += 10) {
+            let p = (y - 220) / 320; // Procent ner på skärmen
+            let vagBredd = 30 + (p * 220); // Vägen blir bredare längre ner
+            
+            // Böj vägen baserat på kurvan
+            let vagCentrum = 180 + (Math.pow(p, 2) * vagsvaeng * 40);
+
+            // Rita grå asfalt
+            ctx.fillStyle = (Math.floor(distans / 8) + Math.floor(y / 10)) % 2 === 0 ? "#444" : "#4f4f4f";
+            ctx.fillRect(vagCentrum - vagBredd / 2, y, vagBredd, 10);
+
+            // Röda och vita vägkanter (Kerbs)
+            ctx.fillStyle = (Math.floor(distans / 8) + Math.floor(y / 10)) % 2 === 0 ? "#ff3b30" : "#ffffff";
+            ctx.fillRect(vagCentrum - vagBredd / 2 - 5, y, 5, 10);
+            ctx.fillRect(vagCentrum + vagBredd / 2, y, 5, 10);
+        }
+
+        // --- 3. STYRA DIN RACERBIL ---
+        if (knappar.vanster) spelare.x -= 4.5;
+        if (knappar.hoger) spelare.x += 4.5;
+
+        // Tryck bilen utåt i kurvorna (Centrifugalkraft)
+        spelare.x -= vagsvaeng * 0.8;
+
+        // Stoppa bilen så den inte åker helt utanför skärmen
+        if (spelare.x < 30) spelare.x = 30;
+        if (spelare.x > canvas.width - 30) spelare.x = canvas.width - 30;
+
+        // --- 4. MOTSTÅNDARNA (DE ANDRA BILARNA) ---
+        bilar.forEach(bil => {
+            bil.progress += (hastighet - bil.fart) * 0.005; // Hur snabbt de närmar sig
+            
+            if (bil.progress > 1) { // Om bilen åker förbi skärmen, starta om
+                bil.progress = 0;
+                bil.passerad = false;
+                bil.x = 140 + Math.random() * 80;
+            }
+
+            // Räkna ut bilens 3D-position baserat på dess framsteg (progress)
+            let bilY = 220 + (bil.progress * 220);
+            let p = (bilY - 220) / 320;
+            let vagBredd = 30 + (p * 220);
+            let vagCentrum = 180 + (Math.pow(p, 2) * vagsvaeng * 40);
+            
+            // Placera motståndarna till vänster eller höger på vägen
+            let bilX = vagCentrum + (bil.fart === 2 ? -vagBredd * 0.25 : vagBredd * 0.25);
+            
+            let bilBredd = 15 + (bil.progress * 40);
+            let bilHojd = 10 + (bil.progress * 25);
+
+            // Rita motståndarbilen
+            if (bilY > 220 && bilY < 500) {
+                ctx.fillStyle = bil.farg;
+                ctx.fillRect(bilX - bilBredd / 2, bilY - bilHojd, bilBredd, bilHojd);
+                // Små svarta däck på motståndarna
+                ctx.fillStyle = "#111";
+                ctx.fillRect(bilX - bilBredd / 2, bilY - 4, 4, 4);
+                ctx.fillRect(bilX + bilBredd / 2 - 4, bilY - 4, 4, 4);
+            }
+
+            // Räkna poäng när du kör om
+            if (bilY > spelare.y && !bil.passerad) {
+                bil.passerad = true;
+                poang++;
+                document.getElementById("poangText").innerText = poang;
+            }
+
+            // Kollision (Om du krockar med en bil)
+            if (bilY > spelare.y - 15 && bilY < spelare.y + 20 && Math.abs(bilX - spelare.x) < (spelare.bredd/2 + 10)) {
+                distans = Math.max(0, distans - 50); // Straffpoäng/meter avdrag vid krasch
+                bil.progress = 0; // Skicka tillbaka motståndaren till horisonten
+                bil.passerad = false;
+            }
+        });
+
+        // --- 5. RITA DIN TRACERBIL ---
+        let bx = spelare.x - spelare.bredd / 2;
+        let by = spelare.y;
+
+        // Kaross (Röd sportbil)
+        ctx.fillStyle = "#ff3b30";
+        ctx.fillRect(bx, by, spelare.bredd, spelare.hojd);
+        
+        // Svart vinge/spoiler bak
+        ctx.fillStyle = "#1a1a1a";
+        ctx.fillRect(bx - 3, by, spelare.bredd + 6, 6);
+        
+        // Svarta däck
+        ctx.fillStyle = "#111111";
+        ctx.fillRect(bx - 2, by + 10, 4, 15);
+        ctx.fillRect(bx + spelare.bredd - 2, by + 10, 4, 15);
+
+        // Blåtonad bakruta
+        ctx.fillStyle = "#2fcdff";
+        ctx.fillRect(bx + spelare.bredd * 0.2, by + 12, spelare.bredd * 0.6, 10);
+
+        // Lysande röda baklyktor
+        ctx.fillStyle = "#ff0000";
+        ctx.fillRect(bx + 4, by + 4, 8, 4);
+        ctx.fillRect(bx + spelare.bredd - 12, by + 4, 8, 4);
+
+        requestAnimationFrame(startaRace);
+    }
+
+    startaRace();
+</script>
+</body>
+</html>
